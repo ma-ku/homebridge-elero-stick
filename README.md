@@ -42,6 +42,8 @@ The `port` property is required to point to the USB Stick that is mounted as a s
 
 Since the motors are ectively monitored by the plugin, the intervals can be configured. If no motor is detected as moving, then the **updateInterval** will be applied. This is useful for the plugin to detect movements that were triggered by other remotes. Once at least one motor is detected as moving, the frequency will be change to **movingUpdateInterval** to allow finer control of the movements. An additional parameter for fine-grained control is **sendInterval** that controls the frequency with that commands are sent to the transmitter stick, its default value is 250ms. All values are milliseconds and must be greater than zero. Please be careful with these settings. 
 
+Some motors answer a status request only after several seconds. Since the stick drops a pending request as soon as the next one is sent, the status of such a motor gets lost. Set **responseTimeout** (milliseconds, e.g. `6000`) to let the plugin wait that long for an answer before it requests the next status. As soon as the answer arrives the plugin continues immediately, so fast motors are not slowed down. Movement commands such as STOP never wait for a pending answer, so there is no need to increase **sendInterval** for slow motors. While the plugin waits for a slow motor, status updates of the other motors are delayed. The default is `0`, which disables the additional wait.
+
 The following parameters are currently available for a channel:
 * **name**: The name of the channel when displayed in Homekit
 * **type**: Type of controlled device. Allowed values are: **shutter**, **shades**, **heating**, and **lights**.
