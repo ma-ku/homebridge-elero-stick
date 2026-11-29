@@ -14,5 +14,7 @@ export interface EleroPlatformConfig {
 
     sendInterval?: number;
 
+    responseTimeout?: number;
+
     motors: { [key:number]:EleroMotorConfig; };
 }

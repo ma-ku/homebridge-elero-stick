@@ -40,6 +40,13 @@
 				"default": 250,
 				"minimum": 150
 			},
+			"responseTimeout": {
+				"title": "Time to wait for a status answer of slow motors (ms, 0 = off)",
+				"type": "integer",
+				"required": false,
+				"default": 0,
+				"minimum": 0
+			},
 			"motors": {
 				"title": "Motors",
 				"type": "array",

@@ -56,9 +56,17 @@ export class EleroStick extends EventEmitter {
     private serial: SerialPort;
     private parser: EleroParser;
 
+    // Time in ms to wait for the answer of the stick before the next status
+    // request is sent. The stick drops a pending request as soon as it receives
+    // a new one, so slow motors need a longer wait. Values below sendInterval
+    // have no effect. Movement commands never wait for a pending answer.
+    public responseTimeout: number = 0;
+
     private connectionBusy: boolean = false;
     private commandQueue: number[][] = [];
-    
+    private urgentQueue: number[][] = [];
+    private lastWrite: number = 0;
+
     private channels: number[] = [];
 
     constructor(
@@ -111,30 +119,49 @@ export class EleroStick extends EventEmitter {
     private sendCommand(command: number[], urgent: boolean = false): void {
 
         if (urgent == true) {
-            this.commandQueue.unshift(command);
+            this.urgentQueue.push(command);
         }
         else {
+            // A status request that is still waiting must not be queued again,
+            // otherwise the queue grows when polling is faster than the answers
+            if (this.commandQueue.some( queued => queued.join() == command.join() )) {
+                return;
+            }
+
             this.commandQueue.push(command);
         }
 
-        this.log?.debug("sendCommand: %s, command queue length: %d", hex(command), this.commandQueue.length );
+        this.log?.debug("sendCommand: %s, command queue length: %d", hex(command), this.urgentQueue.length + this.commandQueue.length );
 
         if (!this.connectionBusy) {
             this.connectionBusy = true;
             this.sendNext();
         }
+        else if (urgent == true) {
+            // Do not wait for a pending answer, only respect the send interval
+            this.scheduleNext(this.lastWrite + this.sendInterval - Date.now());
+        }
     }
 
     private _currentTimer: NodeJS.Timeout | undefined = undefined;
 
-    private send(data: number[]): void {
+    private scheduleNext(delay: number): void {
 
         if (this._currentTimer) {
             clearTimeout(this._currentTimer);
-            this._currentTimer = undefined;
         }
 
-        var msg = data; 
+        this._currentTimer = setTimeout( () => {
+            this._currentTimer = undefined;
+            this.sendNext();
+        }, Math.max(0, delay));
+    }
+
+    private send(data: number[]): void {
+
+        this.lastWrite = Date.now();
+
+        var msg = data;
 
         // Compute checksum byte for the message
         var checksum = this.checksum(data);
@@ -149,14 +176,24 @@ export class EleroStick extends EventEmitter {
           }
         });
 
-        var stick = this
-        this._currentTimer = setTimeout( () => {
-            stick.sendNext()
-        }, this.sendInterval);
+        // The answer of the stick triggers the next command (see incomingData).
+        // This timer only fires if the answer is late or missing.
+        var wait = this.sendInterval;
+        if (this.urgentQueue.length == 0) {
+            wait = Math.max(this.sendInterval, this.responseTimeout);
+        }
+
+        this.scheduleNext(wait);
     }
 
     private sendNext(): void {
-        var command = this.commandQueue.shift();
+
+        if (this._currentTimer) {
+            clearTimeout(this._currentTimer);
+            this._currentTimer = undefined;
+        }
+
+        var command = this.urgentQueue.shift() || this.commandQueue.shift();
         if (command) {
             this.send(command);
         }

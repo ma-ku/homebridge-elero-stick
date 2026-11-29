@@ -88,6 +88,7 @@ class EleroStickPlatform implements StaticPlatformPlugin {
         this.serialConnection = new EleroStick(this.port, (config.debugSerial ? this.log : undefined));
 
         this.serialConnection.sendInterval = this.config.sendInterval || 250;
+        this.serialConnection.responseTimeout = this.config.responseTimeout || 0;
 
         if (api) {
             this.api = api;
@@ -158,6 +159,7 @@ class EleroStickPlatform implements StaticPlatformPlugin {
             movingUpdateInterval: config['movingUpdateInterval'] || DEFAULT_MOVINGUPDATEINTERVAL,
         
             sendInterval: config['sendInterval'] || 250,
+            responseTimeout: config['responseTimeout'] || 0,
 
             motors: []
         }
@@ -235,7 +237,11 @@ class EleroStickPlatform implements StaticPlatformPlugin {
 
         this.log.debug('checkChannelStates (%s ms)', this.updateInterval);
 
-        stick.serialConnection.easyInfo(stick.channelIds);
+        // Nothing to poll before the stick reported its channels
+        // or if all channels are disabled
+        if (stick.channelIds.length > 0) {
+            stick.serialConnection.easyInfo(stick.channelIds);
+        }
 
         setTimeout(function() {
             stick.checkChannelStates();
@@ -255,7 +261,6 @@ class EleroStickPlatform implements StaticPlatformPlugin {
 
         this.log.info("Stick reported channels: ", channels);
 
-        this.channelIds = channels
         var stick = this
 
         // For each channel we will generate the corresponding EleroChannel that is
@@ -303,8 +308,11 @@ class EleroStickPlatform implements StaticPlatformPlugin {
             else {
                 stick.log.info("Channel: %s is disabled, no accessory will get created", channel);
             }
-        })    
-        
+        })
+
+        // Only channels with an accessory are polled, disabled ones are skipped
+        this.channelIds = Array.from(this.eleroAccessories.values(), accessory => accessory.channel);
+
         this.publishAccessories();
     }
 }
